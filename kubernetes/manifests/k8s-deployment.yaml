@@ -1,0 +1,738 @@
+# =========================================
+# CLOUDAURA - FULL STACK DEPLOYMENT
+# =========================================
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudaura1
+
+---
+# =========================================
+# SECRETS
+# =========================================
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudaura-secrets
+  namespace: cloudaura1
+type: Opaque
+stringData:
+  db-password: "rootpassword"
+  SPRING_DATASOURCE_PASSWORD: "rootpassword"
+  JWT_SECRET: "change-me-use-at-least-64-chars-for-production-security-key-0123456789abcdef"
+  STRIPE_API_KEY: "sk_test_51TFAEsBCrgk7EbwDEm3WhFsh7R7q8YpR3CoaaUjq3ghvlnJFIBkECDQ38sx8G6ysZUtj6Y0EjMWdT3IBBJ4RnmDd00TI7KtyRu"
+  PAYPAL_CLIENT_ID: "Ae-DEUQnVSZenXALtV0YspvzS1MgtK51k_LLwK7DT5fMZSofM9aL-J2s90ExGc2AXjl3zx046aTkTiru"
+  PAYPAL_CLIENT_SECRET: "EFhrsG0IZufrPvnsIxrQa12nuDCZ0EdM-UHjmkgPdJwtxkIYSjAvo6IWgckW9fiw8lgwGNdIsXClpHJW"
+  DUFFEL_KEY: "duffel_test_M4vpbyOfHURRyoubdg9L5MYlht6Ewfj3akiVFc81g6i"
+  GEMINI_API_KEY: "AIzaSyAzyCMP25iIwbWLLMRxrlKTL2ynJwiMUUM"
+  GEMINI_COMMUNITY_KEY: "AIzaSyD6EoUGNBpI2EW-n2LgiwJU-uh7RxMCvss"
+  GROQ_KEY: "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"
+  HUGGINGFACE_API_KEY: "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"
+  MAIL_USERNAME: "msehlielyes.bc@gmail.com"
+  MAIL_APP_PASSWORD: "icdxxgmvuramtgqs"
+  SHOP_MAIL_USERNAME: "msehlielyes.bc@gmail.com"
+  SHOP_MAIL_APP_PASSWORD: "icdxxgmvuramtgqs"
+  GOOGLE_CLIENT_ID: "671762326364-uf7b57uedq1gv5er989tubq17qkttkpg.apps.googleusercontent.com"
+  GOOGLE_CLIENT_SECRET: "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"
+  FACEBOOK_CLIENT_ID: "1448995326075572"
+  FACEBOOK_CLIENT_SECRET: "875ee138632864e8045aa213e610176c"
+  GITHUB_CLIENT_ID: "Ov23liiSHrPHH0flMbQK"
+  GITHUB_CLIENT_SECRET: "0288ec25d46b25baf20fffa474daed2625dd93e2"
+  IMGBB_API_KEY: "e452689f33e067d1405cf2041ec56628"
+  GIPHY_API_KEY: "tSxd6bFtr9kWzwsC4W7RJb4clw0Rmkps"
+  STREAM_CHAT_KEY: "r6v925hcwe7x"
+  STREAM_CHAT_SECRET: "vetmf2uvzvv6sjwk7swafy295gcszwrcs4m8mepv7jb7jebb6qbzgwhvd6fb8f6j"
+  TWILIO_SID: "AC07dde903ab860e9f547fedf9a6eaca43"
+  TWILIO_TOKEN: "b3ddcbe931f12c36da7e20dc9ecc0e5d"
+  SIGHTENGINE_USER: "333791392"
+  SIGHTENGINE_SECRET: "2LupiWrCEPGGMeTnynejmS5dG6w7Qd5G"
+  ELEVENLABS_KEY: "sk_8d47876e205240b93ab40ee247b0e31c87432b4d619d9eac"
+
+---
+# =========================================
+# CONFIGMAP
+# =========================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cloudaura-config
+  namespace: cloudaura1
+data:
+  SERVER_PORT: "9091"
+  APP_FRONTEND_BASE_URL: "https://ragweed-catfish-judicial.ngrok-free.dev"
+  APP_PUBLIC_URL: "https://ragweed-catfish-judicial.ngrok-free.dev"
+  APP_BACKEND_BASE_URL: "http://cloudaura-backend:9091"
+  APP_CORS_ALLOWED_ORIGINS: "http://localhost:4200,https://ragweed-catfish-judicial.ngrok-free.dev"
+  SPRING_DATASOURCE_URL: "jdbc:mysql://cloudaura-db:3306/Yallatn?useSSL=false&allowPublicKeyRetrieval=true"
+  SPRING_DATASOURCE_USERNAME: "root"
+  APP_UPLOAD_DIR: "uploads"
+  APP_UPLOAD_MAX_IMAGE_BYTES: "5242880"
+  TRANSLATION_ENABLED: "false"
+  SEEDER_TRANSLATIONS_ENABLED: "false"
+  SEEDER_TRAVEL_ENABLED: "true"
+  CURRENCY_BASE: "TND"
+  CURRENCY_REFRESH_MS: "3600000"
+  JWT_EXPIRATION_MS: "86400000"
+
+---
+# =========================================
+# NGINX CONFIGMAP - CORRIGÉ
+# =========================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: cloudaura1
+data:
+  default.conf: |
+    server {
+      listen 80;
+      add_header ngrok-skip-browser-warning "true" always;
+
+      location /ws {
+        proxy_pass http://backend:9091/ws;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+      }
+
+      location /api/ {
+        proxy_pass http://backend:9091/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+        proxy_connect_timeout 10s;
+        proxy_buffer_size 128k;
+        proxy_buffers 4 256k;
+        client_max_body_size 50m;
+      }
+
+      location /oauth2/ {
+        proxy_pass http://backend:9091/oauth2/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+      }
+
+      location /login/ {
+        proxy_pass http://backend:9091/login/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+      }
+
+      location /actuator/ {
+        proxy_pass http://backend:9091/actuator/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+      }
+
+      location /uploads/ {
+        proxy_pass http://backend:9091/uploads/;
+        proxy_set_header Host $host;
+        proxy_read_timeout 60s;
+      }
+
+      location / {
+        root /usr/share/nginx/html;
+        index index.html;
+        try_files $uri $uri/ @backend-proxy;
+        add_header ngrok-skip-browser-warning "true";
+      }
+
+      location @backend-proxy {
+        rewrite ^/(.*)$ /api/$1 break;
+        proxy_pass http://backend:9091;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+        proxy_connect_timeout 10s;
+        proxy_buffer_size 128k;
+        proxy_buffers 4 256k;
+        client_max_body_size 50m;
+      }
+    }
+---
+# =========================================
+# DATABASE - PVC
+# =========================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-pvc
+  namespace: cloudaura1
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# =========================================
+# UPLOADS - PVC
+# =========================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: uploads-pvc
+  namespace: cloudaura1
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+# =========================================
+# DATABASE - DEPLOYMENT
+# =========================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudaura-db
+  namespace: cloudaura1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cloudaura-db
+  template:
+    metadata:
+      labels:
+        app: cloudaura-db
+    spec:
+      containers:
+      - name: mysql
+        image: mysql:8.0
+        ports:
+        - containerPort: 3306
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: db-password
+        - name: MYSQL_DATABASE
+          value: Yallatn
+        - name: MYSQL_ROOT_HOST
+          value: "%"
+        volumeMounts:
+        - name: mysql-data
+          mountPath: /var/lib/mysql
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+      volumes:
+      - name: mysql-data
+        persistentVolumeClaim:
+          claimName: mysql-pvc
+
+---
+# =========================================
+# DATABASE - SERVICE
+# =========================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudaura-db
+  namespace: cloudaura1
+spec:
+  selector:
+    app: cloudaura-db
+  ports:
+  - port: 3306
+    targetPort: 3306
+
+---
+# =========================================
+# BACKEND - DEPLOYMENT
+# =========================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudaura-backend
+  namespace: cloudaura1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cloudaura-backend
+  template:
+    metadata:
+      labels:
+        app: cloudaura-backend
+    spec:
+      initContainers:
+      - name: wait-db
+        image: mysql:8.0
+        command:
+          - sh
+          - -c
+          - |
+            until mysqladmin ping -h cloudaura-db -u root -prootpassword --silent; do
+              echo "Waiting for MySQL to be ready..."; sleep 3;
+            done; echo "MySQL is ready!"
+        env: []
+      containers:
+      - name: backend
+        image: foufa68/cloudaura-backend:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 9091
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        volumeMounts:
+        - name: uploads-data
+          mountPath: /app/uploads
+        env:
+        # DATABASE
+        - name: SPRING_DATASOURCE_URL
+          value: "jdbc:mysql://cloudaura-db:3306/Yallatn?useSSL=false&allowPublicKeyRetrieval=true"
+        - name: SPRING_DATASOURCE_USERNAME
+          value: "root"
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: SPRING_DATASOURCE_PASSWORD
+        # JWT
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: JWT_SECRET
+        # MAIL
+        - name: MAIL_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: MAIL_USERNAME
+        - name: MAIL_APP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: MAIL_APP_PASSWORD
+        - name: SHOP_MAIL_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: SHOP_MAIL_USERNAME
+        - name: SHOP_MAIL_APP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: SHOP_MAIL_APP_PASSWORD
+        # STRIPE / PAYPAL / DUFFEL
+        - name: STRIPE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: STRIPE_API_KEY
+        - name: PAYPAL_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: PAYPAL_CLIENT_ID
+        - name: PAYPAL_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: PAYPAL_CLIENT_SECRET
+        - name: DUFFEL_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: DUFFEL_KEY
+        # AI
+        - name: GEMINI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GEMINI_API_KEY
+        - name: GEMINI_COMMUNITY_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GEMINI_COMMUNITY_KEY
+        - name: GROQ_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GROQ_KEY
+        - name: HUGGINGFACE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: HUGGINGFACE_API_KEY
+        - name: ELEVENLABS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: ELEVENLABS_KEY
+        # OAUTH
+        - name: GOOGLE_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GOOGLE_CLIENT_ID
+        - name: GOOGLE_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GOOGLE_CLIENT_SECRET
+        - name: FACEBOOK_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: FACEBOOK_CLIENT_ID
+        - name: FACEBOOK_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: FACEBOOK_CLIENT_SECRET
+        - name: GITHUB_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GITHUB_CLIENT_ID
+        - name: GITHUB_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GITHUB_CLIENT_SECRET
+        # EXTERNAL SERVICES
+        - name: IMGBB_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: IMGBB_API_KEY
+        - name: GIPHY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: GIPHY_API_KEY
+        - name: STREAM_CHAT_KEY
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: STREAM_CHAT_KEY
+        - name: STREAM_CHAT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: STREAM_CHAT_SECRET
+        - name: TWILIO_SID
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: TWILIO_SID
+        - name: TWILIO_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: TWILIO_TOKEN
+        - name: SIGHTENGINE_USER
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: SIGHTENGINE_USER
+        - name: SIGHTENGINE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: cloudaura-secrets
+              key: SIGHTENGINE_SECRET
+        # SERVER / URLS / CONFIG
+        - name: SERVER_PORT
+          value: "9091"
+        - name: APP_FRONTEND_BASE_URL
+          value: "https://ragweed-catfish-judicial.ngrok-free.dev"
+        - name: APP_PUBLIC_URL
+          value: "https://ragweed-catfish-judicial.ngrok-free.dev"
+        - name: APP_BACKEND_BASE_URL
+          value: "http://cloudaura-backend:9091"
+        - name: APP_CORS_ALLOWED_ORIGINS
+          value: "http://localhost:4200,https://ragweed-catfish-judicial.ngrok-free.dev"
+        - name: JWT_EXPIRATION_MS
+          value: "86400000"
+        - name: CURRENCY_BASE
+          value: "TND"
+        - name: CURRENCY_REFRESH_MS
+          value: "3600000"
+        - name: SEEDER_TRAVEL_ENABLED
+          value: "true"
+        - name: TRANSLATION_ENABLED
+          value: "false"
+        - name: SEEDER_TRANSLATIONS_ENABLED
+          value: "false"
+        # FLYWAY
+        - name: SPRING_FLYWAY_ENABLED
+          value: "false"
+        - name: SPRING_FLYWAY_BASELINE_ON_MIGRATE
+          value: "true"
+        - name: SPRING_FLYWAY_BASELINE_VERSION
+          value: "0"
+        # INSTAGRAM (disabled)
+        - name: APP_OAUTH2_INSTAGRAM_CLIENT_ID
+          value: "disabled"
+        - name: APP_OAUTH2_INSTAGRAM_CLIENT_SECRET
+          value: "disabled"
+        - name: INSTAGRAM_CLIENT_ID
+          value: "disabled"
+        - name: INSTAGRAM_CLIENT_SECRET
+          value: "disabled"
+        - name: APP_INSTAGRAM_CLIENT_ID
+          value: "disabled"
+        - name: APP_INSTAGRAM_CLIENT_SECRET
+          value: "disabled"
+        # DB POOL
+        - name: DB_POOL_MAX_SIZE
+          value: "5"
+        - name: DB_POOL_MIN_IDLE
+          value: "2"
+      volumes:
+      - name: uploads-data
+        persistentVolumeClaim:
+          claimName: uploads-pvc
+
+---
+# =========================================
+# BACKEND - SERVICE
+# =========================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: cloudaura1
+spec:
+  type: LoadBalancer
+  selector:
+    app: cloudaura-backend
+  ports:
+  - port: 9091
+    targetPort: 9091
+
+---
+# =========================================
+# BACKEND - HPA
+# =========================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend-hpa
+  namespace: cloudaura1
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cloudaura-backend
+  minReplicas: 1
+  maxReplicas: 1
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+
+---
+# =========================================
+# FRONTEND - DEPLOYMENT
+# =========================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudaura-frontend
+  namespace: cloudaura1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cloudaura-frontend
+  template:
+    metadata:
+      labels:
+        app: cloudaura-frontend
+    spec:
+      containers:
+      - name: frontend
+        image: foufa68/cloudaura-frontend:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        env:
+        - name: API_URL
+          value: "http://backend:9091"
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/conf.d/default.conf
+          subPath: default.conf
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: nginx-config
+
+---
+# =========================================
+# FRONTEND - SERVICE
+# =========================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudaura-frontend-lb
+  namespace: cloudaura1
+spec:
+  type: LoadBalancer
+  selector:
+    app: cloudaura-frontend
+  ports:
+  - port: 80
+    targetPort: 80
+
+---
+# =========================================
+# FRONTEND - HPA
+# =========================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend-hpa
+  namespace: cloudaura1
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cloudaura-frontend
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+
+---
+# =========================================
+# AI SERVICE - DEPLOYMENT
+# =========================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudaura-aiii
+  namespace: cloudaura1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cloudaura-aiii
+  template:
+    metadata:
+      labels:
+        app: cloudaura-aiii
+    spec:
+      containers:
+      - name: aiii
+        image: foufa68/cloudaura-aiii:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 7860
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+
+---
+# =========================================
+# AI SERVICE - SERVICE
+# =========================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudaura-aiii-lb
+  namespace: cloudaura1
+spec:
+  type: LoadBalancer
+  selector:
+    app: cloudaura-aiii
+  ports:
+  - port: 7860
+    targetPort: 7860
+
+---
+# =========================================
+# AI SERVICE - HPA
+# =========================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: aiii-hpa
+  namespace: cloudaura1
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cloudaura-aiii
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70

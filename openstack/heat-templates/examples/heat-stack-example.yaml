@@ -1,0 +1,335 @@
+description: 'Stable 3-node OpenStack cluster with: - Kubernetes-ready security group
+  - Floating IPs - 25GB volumes per node - FIXED SSH (key + password fallback) - m3.nano
+  flavor - jammy image
+
+  '
+heat_template_version: '2015-10-15'
+outputs:
+  floating_ips:
+    description: All floating IPs
+    value:
+      str_replace:
+        params:
+          IP1:
+            get_attr:
+            - fip1
+            - floating_ip_address
+          IP2:
+            get_attr:
+            - fip2
+            - floating_ip_address
+          IP3:
+            get_attr:
+            - fip3
+            - floating_ip_address
+        template: node1=IP1  node2=IP2  node3=IP3
+  ssh_node1:
+    description: SSH command for node 1
+    value:
+      str_replace:
+        params:
+          IP:
+            get_attr:
+            - fip1
+            - floating_ip_address
+        template: ssh -i mykey-fixed.pem ubuntu@IP
+  ssh_node2:
+    description: SSH command for node 2
+    value:
+      str_replace:
+        params:
+          IP:
+            get_attr:
+            - fip2
+            - floating_ip_address
+        template: ssh -i mykey-fixed.pem ubuntu@IP
+  ssh_node3:
+    description: SSH command for node 3
+    value:
+      str_replace:
+        params:
+          IP:
+            get_attr:
+            - fip3
+            - floating_ip_address
+        template: ssh -i mykey-fixed.pem ubuntu@IP
+parameters:
+  allowed_cidr:
+    default: 0.0.0.0/0
+    type: string
+  flavor_id:
+    default: m3.nano
+    type: string
+  floating_network:
+    default: provider
+    type: string
+  image_id:
+    default: jammy
+    type: string
+  key_name:
+    default: mykey-fixed
+    type: string
+resources:
+  assoc1:
+    depends_on:
+    - fip1
+    - node1
+    - port1
+    properties:
+      floatingip_id:
+        get_resource: fip1
+      port_id:
+        get_resource: port1
+    type: OS::Neutron::FloatingIPAssociation
+  assoc2:
+    depends_on:
+    - fip2
+    - node2
+    - port2
+    properties:
+      floatingip_id:
+        get_resource: fip2
+      port_id:
+        get_resource: port2
+    type: OS::Neutron::FloatingIPAssociation
+  assoc3:
+    depends_on:
+    - fip3
+    - node3
+    - port3
+    properties:
+      floatingip_id:
+        get_resource: fip3
+      port_id:
+        get_resource: port3
+    type: OS::Neutron::FloatingIPAssociation
+  attach1:
+    depends_on:
+    - node1
+    - vol1
+    properties:
+      instance_uuid:
+        get_resource: node1
+      volume_id:
+        get_resource: vol1
+    type: OS::Cinder::VolumeAttachment
+  attach2:
+    depends_on:
+    - node2
+    - vol2
+    properties:
+      instance_uuid:
+        get_resource: node2
+      volume_id:
+        get_resource: vol2
+    type: OS::Cinder::VolumeAttachment
+  attach3:
+    depends_on:
+    - node3
+    - vol3
+    properties:
+      instance_uuid:
+        get_resource: node3
+      volume_id:
+        get_resource: vol3
+    type: OS::Cinder::VolumeAttachment
+  cloud_init:
+    properties:
+      cloud_config:
+        final_message: 'Instance ready! Login: ubuntu / ubuntu
+
+          '
+        package_update: true
+        packages:
+        - openssh-server
+        - net-tools
+        - iputils-ping
+        - vim
+        - curl
+        runcmd:
+        - systemctl enable ssh
+        - systemctl restart ssh
+        - echo "Instance ready - Login: ubuntu / ubuntu" > /etc/motd
+        ssh_pwauth: true
+        users:
+        - default
+        - groups: sudo, adm
+          lock_passwd: false
+          name: ubuntu
+          passwd: $6$rounds=4096$GEnBkvZdvseRsoZ9$p5gBVp6bLXKfdw7BFTjRIBJTqzWzq.j8I9k7.iuY6qIpWX2czAIyVr3jEquL2DIO0sh05SHW5bSAOx7ZY5v7n1
+          shell: /bin/bash
+          sudo: ALL=(ALL) NOPASSWD:ALL
+    type: OS::Heat::CloudConfig
+  fip1:
+    depends_on: node1
+    properties:
+      floating_network:
+        get_param: floating_network
+    type: OS::Neutron::FloatingIP
+  fip2:
+    depends_on: node2
+    properties:
+      floating_network:
+        get_param: floating_network
+    type: OS::Neutron::FloatingIP
+  fip3:
+    depends_on: node3
+    properties:
+      floating_network:
+        get_param: floating_network
+    type: OS::Neutron::FloatingIP
+  internal_net:
+    type: OS::Neutron::Net
+  internal_subnet:
+    properties:
+      cidr: 10.10.1.0/24
+      dns_nameservers:
+      - 8.8.8.8
+      - 8.8.4.4
+      gateway_ip: 10.10.1.1
+      ip_version: 4
+      network_id:
+        get_resource: internal_net
+    type: OS::Neutron::Subnet
+  k8s_sg:
+    properties:
+      description: Kubernetes cluster security group
+      rules:
+      - direction: ingress
+        port_range_max: 22
+        port_range_min: 22
+        protocol: tcp
+        remote_ip_prefix:
+          get_param: allowed_cidr
+      - direction: ingress
+        port_range_max: 6443
+        port_range_min: 6443
+        protocol: tcp
+        remote_ip_prefix:
+          get_param: allowed_cidr
+      - direction: ingress
+        port_range_max: 32767
+        port_range_min: 30000
+        protocol: tcp
+        remote_ip_prefix:
+          get_param: allowed_cidr
+      - direction: ingress
+        protocol: icmp
+        remote_ip_prefix:
+          get_param: allowed_cidr
+    type: OS::Neutron::SecurityGroup
+  node1:
+    depends_on: router_interface
+    properties:
+      config_drive: true
+      flavor:
+        get_param: flavor_id
+      image:
+        get_param: image_id
+      key_name:
+        get_param: key_name
+      name: k8s-node-1
+      networks:
+      - port:
+          get_resource: port1
+      user_data:
+        get_resource: cloud_init
+      user_data_format: SOFTWARE_CONFIG
+    type: OS::Nova::Server
+  node2:
+    depends_on: router_interface
+    properties:
+      config_drive: true
+      flavor:
+        get_param: flavor_id
+      image:
+        get_param: image_id
+      key_name:
+        get_param: key_name
+      name: k8s-node-2
+      networks:
+      - port:
+          get_resource: port2
+      user_data:
+        get_resource: cloud_init
+      user_data_format: SOFTWARE_CONFIG
+    type: OS::Nova::Server
+  node3:
+    depends_on: router_interface
+    properties:
+      config_drive: true
+      flavor:
+        get_param: flavor_id
+      image:
+        get_param: image_id
+      key_name:
+        get_param: key_name
+      name: k8s-node-3
+      networks:
+      - port:
+          get_resource: port3
+      user_data:
+        get_resource: cloud_init
+      user_data_format: SOFTWARE_CONFIG
+    type: OS::Nova::Server
+  port1:
+    depends_on: router_interface
+    properties:
+      fixed_ips:
+      - subnet_id:
+          get_resource: internal_subnet
+      network_id:
+        get_resource: internal_net
+      security_groups:
+      - get_resource: k8s_sg
+    type: OS::Neutron::Port
+  port2:
+    depends_on: router_interface
+    properties:
+      fixed_ips:
+      - subnet_id:
+          get_resource: internal_subnet
+      network_id:
+        get_resource: internal_net
+      security_groups:
+      - get_resource: k8s_sg
+    type: OS::Neutron::Port
+  port3:
+    depends_on: router_interface
+    properties:
+      fixed_ips:
+      - subnet_id:
+          get_resource: internal_subnet
+      network_id:
+        get_resource: internal_net
+      security_groups:
+      - get_resource: k8s_sg
+    type: OS::Neutron::Port
+  router:
+    properties:
+      external_gateway_info:
+        network:
+          get_param: floating_network
+    type: OS::Neutron::Router
+  router_interface:
+    properties:
+      router_id:
+        get_resource: router
+      subnet_id:
+        get_resource: internal_subnet
+    type: OS::Neutron::RouterInterface
+  vol1:
+    properties:
+      name: vol-node-1
+      size: 25
+    type: OS::Cinder::Volume
+  vol2:
+    properties:
+      name: vol-node-2
+      size: 25
+    type: OS::Cinder::Volume
+  vol3:
+    properties:
+      name: vol-node-3
+      size: 25
+    type: OS::Cinder::Volume
